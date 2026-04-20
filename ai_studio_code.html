@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Virtual Swear Jar</title>
+    <style>
+        :root {
+            --jar-color: rgba(200, 230, 255, 0.3);
+            --coin-color: #ffd700;
+            --glass-shine: rgba(255, 255, 255, 0.5);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f0f2f5;
+        }
+
+        .container {
+            text-align: center;
+            background: white;
+            padding: 2rem;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        /* Swear Jar Styling */
+        .jar-container {
+            position: relative;
+            width: 200px;
+            height: 250px;
+            margin: 20px auto;
+        }
+
+        .jar {
+            width: 100%;
+            height: 100%;
+            background: var(--jar-color);
+            border: 4px solid #fff;
+            border-radius: 20px 20px 60px 60px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.05);
+            z-index: 2;
+        }
+
+        .jar-lid {
+            width: 120px;
+            height: 20px;
+            background: #aaa;
+            margin: 0 auto;
+            border-radius: 10px 10px 0 0;
+            border-bottom: 2px solid #888;
+        }
+
+        /* Coin Animation */
+        .coin {
+            width: 40px;
+            height: 40px;
+            background: var(--coin-color);
+            border: 3px solid #daa520;
+            border-radius: 50%;
+            position: absolute;
+            top: -50px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #b8860b;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .coin.drop {
+            animation: dropCoin 0.6s ease-in forwards;
+        }
+
+        @keyframes dropCoin {
+            0% { top: -50px; opacity: 1; transform: translateX(-50%) rotate(0deg); }
+            100% { top: 180px; opacity: 0.8; transform: translateX(-50%) rotate(360deg); }
+        }
+
+        /* UI Elements */
+        .user-section { margin-bottom: 20px; }
+        input { padding: 10px; border-radius: 5px; border: 1px solid #ccc; width: 150px; }
+        button { padding: 10px 20px; border-radius: 5px; border: none; background: #ff4757; color: white; cursor: pointer; font-weight: bold; }
+        button:hover { background: #ff6b81; }
+
+        .stats { font-size: 1.2rem; margin: 15px 0; }
+        
+        .sad-face {
+            width: 50px;
+            height: 50px;
+            fill: #57606f;
+            margin-top: 10px;
+            transition: transform 0.3s;
+        }
+
+        .shake { animation: shake 0.5s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🤬 Swear Jar</h1>
+    
+    <div class="user-section">
+        <input type="text" id="userName" placeholder="Enter Name..." onchange="switchUser()">
+        <p>Current User: <strong id="displayName">Guest</strong></p>
+    </div>
+
+    <div class="jar-lid"></div>
+    <div class="jar-container" id="jarContainer">
+        <div class="jar"></div>
+    </div>
+
+    <div class="stats">
+        Total Owed: $<span id="totalAmount">0.00</span><br>
+        Swear Count: <span id="swearCount">0</span>
+    </div>
+
+    <button onclick="addSwear()">MARK SWEAR! ($0.25)</button>
+
+    <div id="faceContainer">
+        <svg class="sad-face" viewBox="0 0 24 24">
+            <path d="M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5-9h2V9H7v2zm8-2h-2v2h2V9zm-3 5c-2.33 0-4.31 1.46-5.11 3.5h10.22c-.8-2.04-2.78-3.5-5.11-3.5z"/>
+        </svg>
+    </div>
+</div>
+
+<script>
+    // Audio Context for the "Clink" sound (using synthesized sound to avoid external file issues)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playCoinSound() {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.1);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    // Data Management
+    let userData = JSON.parse(localStorage.getItem('swearJarData')) || {};
+    let currentUser = "Guest";
+
+    function updateDisplay() {
+        const count = userData[currentUser] || 0;
+        document.getElementById('swearCount').innerText = count;
+        document.getElementById('totalAmount').innerText = (count * 0.25).toFixed(2);
+        document.getElementById('displayName').innerText = currentUser;
+    }
+
+    function switchUser() {
+        const nameInput = document.getElementById('userName').value.trim();
+        currentUser = nameInput || "Guest";
+        if (!userData[currentUser]) userData[currentUser] = 0;
+        updateDisplay();
+    }
+
+    function addSwear() {
+        // Increment data
+        userData[currentUser] = (userData[currentUser] || 0) + 1;
+        localStorage.setItem('swearJarData', JSON.stringify(userData));
+        
+        // UI Updates
+        updateDisplay();
+        playCoinSound();
+        createCoinAnimation();
+        
+        // Shake the sad face
+        const face = document.querySelector('.sad-face');
+        face.classList.add('shake');
+        setTimeout(() => face.classList.remove('shake'), 500);
+    }
+
+    function createCoinAnimation() {
+        const jarContainer = document.getElementById('jarContainer');
+        const coin = document.createElement('div');
+        coin.className = 'coin drop';
+        coin.innerText = '¢';
+        
+        // Randomize horizontal position slightly
+        const randomX = Math.floor(Math.random() * 60) + 70; 
+        coin.style.left = randomX + 'px';
+        
+        jarContainer.appendChild(coin);
+        
+        // Remove coin after animation
+        setTimeout(() => {
+            coin.remove();
+        }, 600);
+    }
+
+    // Initialize
+    updateDisplay();
+</script>
+
+</body>
+</html>
